@@ -1,0 +1,38 @@
+name: Verify Polaris 6465 on the fork
+'on':
+  push:
+    branches: ['ci/6465-*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'korogoo/polaris'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check out the exact contribution without the verification workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/6465-verify.yml"
+          git switch --detach HEAD^
+          echo "Source commit under test $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: ./.github/actions/setup-test-env
+      - name: Format and compile
+        run: |
+          ./gradlew --no-scan format compileAll
+          git diff --exit-code
+      - name: Check runtime service and changelog
+        run: |
+          ./gradlew --no-scan :polaris-runtime-service:check checkChangelogFragments
+          git diff --exit-code
